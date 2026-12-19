@@ -1,88 +1,123 @@
-# 🖼️ Image Captioning with BLIP
+# Image Captioning with BLIP
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue?style=for-the-badge&logo=python&logoColor=white)
-![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Transformers-yellow?style=for-the-badge&logo=huggingface&logoColor=black)
-![Gradio](https://img.shields.io/badge/Gradio-UI-orange?style=for-the-badge&logo=gradio&logoColor=white)
+[![CI](https://github.com/arman1o1/image-captioning-blip/actions/workflows/ci.yml/badge.svg)](https://github.com/arman1o1/image-captioning-blip/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python&logoColor=white)
+![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Transformers-yellow?style=flat-square&logo=huggingface&logoColor=black)
+![Gradio](https://img.shields.io/badge/Gradio-UI-orange?style=flat-square&logo=gradio&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
-A lightweight, **local image captioning application** that automatically generates descriptive captions for images using a pretrained vision–language model.
+A lightweight, local image captioning package, CLI, and Gradio web app powered by **Salesforce BLIP** (`Salesforce/blip-image-captioning-base`). Supports both unconditional captioning and conditional prompt-guided captioning, single-image and batched directory workflows, and automatic CPU/CUDA/MPS device selection.
 
-Built with Python, **Salesforce BLIP**, and **Gradio** for a clean, browser-based interface.
-
----
-
-## 🖼️ App Demo Screenshot
+## Demo
 
 ![App Demo Interface](demo.png)
 
----
+## Features
 
-## ✨ Features
+- **Unified CLI + Gradio UI:** Run batch captioning from the terminal (`blip-caption caption ...`) or launch the interactive browser interface (`blip-caption serve` or `python app.py`).
+- **Unconditional & Prompt-Guided Captioning:** Optionally guide generation with a prefix such as `"a photography of"`.
+- **Lazy, Thread-Safe Model Loading:** Importing the package or inspecting CLI help never downloads weights until inference actually runs.
+- **Hardware-Aware Execution:** Automatically detects `cuda` (with `float16`), `mps`, or `cpu` (`float32`), and normalizes RGBA/grayscale inputs to RGB.
+- **Offline Capable:** Runs entirely locally with no API keys after the first Hugging Face weight download.
 
-* **Offline Capable:** Runs entirely on your machine after the initial model download.
-* **No API Keys:** No Hugging Face token or external APIs required.
-* **Simple UI:** Drag-and-drop image upload via Gradio.
-* **Clean Output:** Suppresses unnecessary warnings and logs for a smoother experience.
-* **CPU-Friendly:** Automatically uses CPU (or GPU if available and configured).
+## Installation
 
----
-
-## 🛠️ Tech Stack
-
-* **UI:** Gradio
-* **Model:** [`Salesforce/blip-image-captioning-base`](https://huggingface.co/Salesforce/blip-image-captioning-base)
-* **Task:** Image-to-Text (Image Captioning)
-* **Framework:** PyTorch + Transformers
-
----
-
-## 📦 Installation
-
-### 1. Clone the Repository
 ```bash
 git clone https://github.com/arman1o1/image-captioning-blip.git
 cd image-captioning-blip
-````
 
-### 2. Install Dependencies
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
 
-It is recommended to use a virtual environment.
-
-```bash
-pip install -r requirements.txt
+pip install -e .
 ```
 
----
+To include development and test tools (`pytest`, `ruff`):
 
-## ▶️ Usage
+```bash
+pip install -e ".[dev]"
+```
 
-Run the application locally:
+You can also install runtime dependencies directly with `pip install -r requirements.txt`.
+
+## Usage
+
+### 1. Gradio Web Interface
+
+Launch via the CLI:
+
+```bash
+blip-caption serve --host 127.0.0.1 --port 7860
+```
+
+Or via the backward-compatible root script:
 
 ```bash
 python app.py
 ```
 
-On first run, the model weights will be downloaded automatically (approximately 1 minute on CPU).
+Open `http://127.0.0.1:7860` in your browser, upload an image (or click one of the bundled examples in `examples/`), and optionally adjust the prompt prefix, `Max New Tokens`, or `Beam Search Width`.
 
-Once ready, the terminal will display a local URL:
+### 2. Command-Line Batch Captioning
 
-```text
-Running on local URL: http://127.0.0.1:7860
+Caption a single image:
+
+```bash
+blip-caption caption examples/cat.jpg
 ```
 
-Open the link in your browser to start generating image captions.
+Caption an entire directory with a conditional prompt and JSON output:
 
----
+```bash
+blip-caption caption examples/ --prompt "a photography of" --max-new-tokens 40 --num-beams 4 --json
+```
 
-## ⚙️ Technical Details
+### 3. Python API
 
-* **Model:** [Salesforce/blip-image-captioning-base](https://huggingface.co/Salesforce/blip-image-captioning-base)
-* **Inference:** Uses the Hugging Face `pipeline` API for image-to-text generation
-* **Execution:** Automatically selects CPU or GPU depending on availability
-* **Caching:** Model weights are cached locally after the first run
+```python
+from image_captioning_blip import BlipCaptioner, CaptionConfig
 
----
+captioner = BlipCaptioner(CaptionConfig(device="auto", max_new_tokens=50, num_beams=3))
+result = captioner.caption("examples/dog.jpg", prompt="a photo of")
+print(result.caption)
+```
 
-## 📄 License
+## Project Structure
 
-This project uses the **BLIP** model, which is licensed under the
-**Creative Commons Attribution 4.0 International License (CC BY 4.0)**.
+```text
+image-captioning-blip/
+├── .github/workflows/ci.yml
+├── app.py                             # Backward-compatible Gradio launch script
+├── demo.png                           # UI screenshot
+├── examples/                          # Bundled sample images
+│   ├── cat.jpg
+│   ├── dog.jpg
+│   └── galaxy_space_universe_all.jpg
+├── pyproject.toml
+├── requirements.txt
+├── src/image_captioning_blip/
+│   ├── __init__.py
+│   ├── cli.py                         # `blip-caption` CLI (`caption` and `serve`)
+│   ├── config.py                      # Typed config and device/dtype resolution
+│   ├── engine.py                      # Lazy-loading BLIP inference engine
+│   └── ui.py                          # Gradio Interface factory
+└── tests/                             # Offline mocked pytest suite
+```
+
+## Development & Testing
+
+The test suite mocks `torch`, `transformers`, and `gradio` so linting and unit tests run offline in seconds without downloading model weights:
+
+```bash
+ruff check src tests app.py
+ruff format --check src tests app.py
+pytest -v
+```
+
+## License
+
+- **Repository code:** Licensed under the [MIT License](LICENSE).
+- **Pretrained model weights:** [`Salesforce/blip-image-captioning-base`](https://huggingface.co/Salesforce/blip-image-captioning-base) is subject to its upstream model license (BSD-3-Clause / Hugging Face model card terms).
