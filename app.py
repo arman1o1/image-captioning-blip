@@ -1,47 +1,61 @@
-import os
-import warnings
-import gradio as gr
-from transformers import pipeline
+"""Backward-compatible Gradio launch entrypoint (`python app.py`)."""
 
-# 1. Setup
-# Suppress generic warnings to keep the logs clean
-os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
-warnings.filterwarnings("ignore")
+from __future__ import annotations
 
-print("Loading model... (this may take a moment)")
-# We use the CPU-friendly base model. 
-# Optional: Add model_kwargs={"use_fast": True} if you want to silence the 'slow processor' warning, 
-# but it is not strictly necessary for the app to work.
-captioner_pipeline = pipeline("image-to-text", model="Salesforce/blip-image-captioning-base")
+import logging
+import sys
+import threading
+from pathlib import Path
+from typing import Any
 
-def captioner(image):
-    """
-    Generates a caption for the uploaded image.
-    """
-    try:
-        if image is None:
-            return "No image provided."
-        
-        # The pipeline returns a list of dicts: [{'generated_text': 'a cat...'}]
-        result = captioner_pipeline(image)
-        return result[0]['generated_text']
-    except Exception as e:
-        return f"Error processing image: {str(e)}"
+_SRC_DIR = Path(__file__).resolve().parent / "src"
+if _SRC_DIR.is_dir() and str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
 
-# 2. Interface
-demo = gr.Interface(
-    fn=captioner,
-    inputs=gr.Image(type="pil", label="Upload Image"), 
-    outputs=gr.Textbox(label="Generated Caption", lines=2),
-    title="Image Captioning using BLIP",
-    description="Upload an image to generate a description using the Salesforce BLIP model.",
-    flagging_mode="never", 
-    examples=[
-        ["dog.jpg"], 
-        ["cat.jpg"],
-        ["galaxy_space_universe_all.jpg"]
-    ]
-)
+from image_captioning_blip.engine import BlipCaptioner  # noqa: E402
+from image_captioning_blip.ui import build_demo, caption_for_ui  # noqa: E402
+
+_DEFAULT_CAPTIONER: BlipCaptioner | None = None
+_CAPTIONER_LOCK = threading.Lock()
+
+
+def get_captioner() -> BlipCaptioner:
+    """Return a lazily initialized process-wide BLIP captioner."""
+    global _DEFAULT_CAPTIONER
+    if _DEFAULT_CAPTIONER is None:
+        with _CAPTIONER_LOCK:
+            if _DEFAULT_CAPTIONER is None:
+                _DEFAULT_CAPTIONER = BlipCaptioner()
+    return _DEFAULT_CAPTIONER
+
+
+def captioner(
+    image: Any,
+    prompt: str = "",
+    max_new_tokens: int = 50,
+    num_beams: int = 3,
+) -> str:
+    """Generate a caption for an uploaded image (backward-compatible helper)."""
+    return caption_for_ui(
+        image,
+        prompt=prompt,
+        max_new_tokens=max_new_tokens,
+        num_beams=num_beams,
+        captioner=get_captioner(),
+    )
+
+
+def create_demo() -> Any:
+    """Create the Gradio demo interface without eagerly loading model weights."""
+    return build_demo(get_captioner())
+
+
+def main() -> None:
+    """Launch the local Gradio web interface."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    demo = create_demo()
+    demo.launch()
+
 
 if __name__ == "__main__":
-    demo.launch()
+    main()
